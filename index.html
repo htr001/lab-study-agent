@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lab Study Agent — walkthrough</title>
+<meta name="description" content="A small AI study assistant that answers lab questions from three local records. Project walkthrough, screens and code path." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1020'/%3E%3Ctext x='32' y='43' font-family='Arial,sans-serif' font-size='24' font-weight='700' fill='%2367e8f9' text-anchor='middle'%3ELSA%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: rgba(255, 255, 255, 0.045);
+    --panel-solid: #11172b;
+    --stroke: rgba(255, 255, 255, 0.1);
+    --text: #e8ecf8;
+    --muted: #9aa6c4;
+    --accent: #67e8f9;
+    --accent-2: #a78bfa;
+    --max: 940px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "SF Pro Text", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(900px 520px at 10% -12%, rgba(103, 232, 249, 0.16), transparent 60%),
+      radial-gradient(760px 480px at 92% -4%, rgba(167, 139, 250, 0.16), transparent 55%),
+      var(--bg);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .wrap { width: min(var(--max), calc(100% - 40px)); margin: 0 auto; }
+
+  header { padding: 64px 0 40px; }
+
+  .eyebrow {
+    font-size: 13px;
+    letter-spacing: 2.4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 12px;
+  }
+
+  h1 {
+    font-size: clamp(32px, 5.4vw, 50px);
+    line-height: 1.08;
+    letter-spacing: -1px;
+    margin: 0 0 14px;
+  }
+
+  .lede { margin: 0; color: var(--muted); font-size: 18px; max-width: 640px; }
+
+  .actions { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; }
+
+  .btn {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid var(--stroke);
+    color: var(--text);
+    background: var(--panel);
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.28); }
+  .btn.primary { background: linear-gradient(120deg, var(--accent), var(--accent-2)); color: #0b1020; border-color: transparent; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .chip {
+    font-size: 13px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--stroke);
+    background: rgba(255, 255, 255, 0.03);
+    color: #d5dcf0;
+  }
+
+  main { padding-bottom: 72px; }
+
+  section { margin-bottom: 56px; }
+
+  h2 {
+    font-size: 14px;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 0 0 16px;
+  }
+
+  h3 { font-size: 17px; margin: 0 0 6px; }
+
+  p { margin: 0 0 12px; }
+  p:last-child { margin-bottom: 0; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--stroke);
+    border-radius: 18px;
+    padding: 24px;
+  }
+
+  .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+  /* ---------- chat reconstruction ---------- */
+  .demo-grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 22px; align-items: start; }
+
+  .phone {
+    background: var(--panel-solid);
+    border: 1px solid var(--stroke);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.4);
+  }
+
+  .phone-head { padding: 16px 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+  .phone-head strong { display: block; font-size: 15px; }
+  .phone-head span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .log { padding: 16px; display: flex; flex-direction: column; gap: 9px; min-height: 268px; }
+
+  .msg {
+    max-width: 86%;
+    padding: 9px 13px;
+    border-radius: 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .msg.bot { align-self: flex-start; background: #eef2f7; color: #1f2933; border-bottom-left-radius: 4px; }
+  .msg.user { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+
+  .composer {
+    display: flex;
+    gap: 8px;
+    padding: 12px 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .composer .fake-input {
+    flex: 1;
+    padding: 9px 12px;
+    font-size: 13px;
+    color: #8d97a8;
+    background: #1a2136;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 9px;
+  }
+  .composer .fake-btn {
+    padding: 9px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    background: #2563eb;
+    border-radius: 9px;
+  }
+
+  .caption { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+  /* ---------- steps ---------- */
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+
+  .steps li {
+    position: relative;
+    padding: 0 0 22px 46px;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    margin-left: 14px;
+  }
+  .steps li:last-child { border-left-color: transparent; padding-bottom: 0; }
+
+  .steps li::before {
+    counter-increment: step;
+    content: counter(step);
+    position: absolute;
+    left: -14px;
+    top: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0b1020;
+    background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  }
+
+  .steps .what { color: var(--muted); font-size: 14px; }
+  .steps code, .card code, p code {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 12.5px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #cfe9ff;
+  }
+
+  /* ---------- flow ---------- */
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin-top: 4px; }
+
+  .node {
+    flex: 1 1 150px;
+    background: var(--panel-solid);
+    border: 1px solid var(--stroke);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+  .node b { display: block; font-size: 13px; margin-bottom: 3px; }
+  .node span { color: var(--muted); font-size: 12px; }
+
+  .arrow { align-self: center; color: var(--accent); font-size: 16px; }
+
+  /* ---------- code ---------- */
+  pre {
+    margin: 0;
+    padding: 16px 18px;
+    overflow-x: auto;
+    background: #0a0f1e;
+    border: 1px solid var(--stroke);
+    border-radius: 14px;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #d7e3f8;
+  }
+
+  /* ---------- lists ---------- */
+  .check { list-style: none; margin: 0; padding: 0; }
+  .check li { position: relative; padding: 8px 0 8px 26px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); font-size: 15px; }
+  .check li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .check li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
+  .check.todo li::before { content: "→"; }
+
+  figure { margin: 0; }
+  figure img { width: 100%; display: block; border-radius: 14px; border: 1px solid var(--stroke); }
+
+  footer {
+    border-top: 1px solid var(--stroke);
+    padding: 26px 0 44px;
+    color: var(--muted);
+    font-size: 14px;
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 800px) {
+    .demo-grid { grid-template-columns: 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+    header { padding-top: 44px; }
+    .arrow { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Project walkthrough</p>
+    <h1>Lab Study Agent</h1>
+    <p class="lede">
+      A small AI assistant for our campus lab. Ask which room, what to bring, or whether the
+      loan desk is still open when you arrive at 14:55 — it answers from three local records
+      instead of making something up.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/htr001/lab-study-agent">Source on GitHub</a>
+      <a class="btn" href="#walkthrough">Walkthrough</a>
+      <a class="btn" href="https://htr001.github.io/">My homepage</a>
+    </div>
+    <div class="chips">
+      <span class="chip">Python 3</span>
+      <span class="chip">OpenAI-compatible API</span>
+      <span class="chip">Local web UI</span>
+      <span class="chip">No credentials in the repo</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>Why this exists</h2>
+      <div class="card">
+        <p>
+          Before a lab session the same three questions come up: which room, what do I bring,
+          and is the loan desk still open. The answers sit in three tiny text files that nobody
+          wants to open, and a general chatbot answers them badly — it does not know our room
+          number or our closing time, so it invents one.
+        </p>
+        <p>
+          The useful version is an agent that decides which record a question needs, reads only
+          that record, and hands the text to the model. The model answers from evidence, and if
+          a record is missing the app says so instead of guessing.
+        </p>
+      </div>
+    </section>
+
+    <section id="walkthrough">
+      <h2>The walkthrough</h2>
+      <div class="demo-grid">
+        <div>
+          <div class="phone" role="img" aria-label="Reconstruction of the chat page showing three questions and answers">
+            <div class="phone-head">
+              <strong>Lab Study Chatbot</strong>
+              <span>Ask about the lab room, what to bring, or getting ready.</span>
+            </div>
+            <div class="log">
+              <div class="msg user">Where is the lab?</div>
+              <div class="msg bot">The lab is in Room B204.</div>
+              <div class="msg user">How should I get ready if I arrive at 14:55?</div>
+              <div class="msg bot">The loan desk closes at 14:50, so at 14:55 it is already closed. Bring your laptop and charger with you before that.</div>
+              <div class="msg user">Remind me to bring a charger</div>
+              <div class="msg bot">Proposed reminder: bring a charger. Type yes to add it.</div>
+              <div class="msg user">yes</div>
+              <div class="msg bot">Reminder added and saved: bring a charger</div>
+            </div>
+            <div class="composer">
+              <span class="fake-input">Type your message...</span>
+              <span class="fake-btn">Send</span>
+            </div>
+          </div>
+          <p class="caption">
+            Reconstruction of the real page (<code>chatbot/index.html</code>). The app itself runs
+            on a local Python server, so it is shown here rather than hosted.
+          </p>
+          <figure style="margin-top:16px">
+            <img src="assets/chat-1.png" alt="Screenshot of the running chatbot answering a lab question" onerror="this.closest('figure').remove()" />
+          </figure>
+          <figure style="margin-top:12px">
+            <img src="assets/chat-2.png" alt="Screenshot of the reminder confirmation flow" onerror="this.closest('figure').remove()" />
+          </figure>
+        </div>
+
+        <ol class="steps">
+          <li>
+            <h3>Ask a location question</h3>
+            <p class="what">
+              The page posts <code>{"message": "Where is the lab?"}</code> to <code>/api/chat</code>.
+              The router prompt returns one word — <code>room</code> — and Python checks that word
+              against an allow-list before opening <code>lab_room.txt</code>. The model only sees the
+              record, so the answer is "Room B204" and not a guess.
+            </p>
+          </li>
+          <li>
+            <h3>Ask a question that needs two records</h3>
+            <p class="what">
+              The word <code>prepare</code> makes Python read the room, the checklist and the loan
+              desk closing time, then ask the model to compare the closing time with the arrival
+              time. This is the step where a plain chatbot normally fails.
+            </p>
+          </li>
+          <li>
+            <h3>Ask for a reminder</h3>
+            <p class="what">
+              Reminders are handled locally, without the model: <code>Remind me to ...</code> only
+              proposes the reminder. Nothing is written until you reply <code>yes</code>, and then
+              it is appended to <code>reminders.txt</code>.
+            </p>
+          </li>
+          <li>
+            <h3>Restart and ask again</h3>
+            <p class="what">
+              <code>show reminders</code> after a restart still lists the saved reminder, because
+              the file is read back on start. Declining with <code>no</code> leaves the file
+              untouched.
+            </p>
+          </li>
+          <li>
+            <h3>Try to break it</h3>
+            <p class="what">
+              If a record file is missing, the reply is "I can't verify the answer. Missing record:
+              ..." — no invented answer. An unknown router word is rejected against the allow-list.
+            </p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section>
+      <h2>Behind each answer</h2>
+      <div class="flow">
+        <div class="node"><b>Browser page</b><span>posts the message, shows the reply</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>server.py</b><span>holds the API key, standard library only</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>Router prompt</b><span>returns room / checklist / prepare / answer</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>Allow-list + files</b><span>reads only that record</span></div>
+        <div class="arrow">→</div>
+        <div class="node"><b>Model, with the record</b><span>answers from evidence</span></div>
+      </div>
+      <p class="caption">
+        Tool use here is ordinary Python control flow: the model proposes a word, Python validates
+        it, reads a known file, and only then calls the model again.
+      </p>
+    </section>
+
+    <section>
+      <h2>Run it yourself</h2>
+      <div class="card">
+        <p>Requires Python 3.10+ and a temporary GBU AILab key. The key stays in your shell, never in a file.</p>
+        <pre>cd chatbot
+python -m pip install -r requirements.txt
+$env:OPENAI_BASE_URL = "https://ailab.gbu.edu.cn/v1"
+$env:OPENAI_API_KEY = "YOUR_API_KEY"
+$env:OPENAI_MODEL  = "deepseek-v4-flash"
+python server.py</pre>
+        <p style="margin-top:14px">Then open <code>http://localhost:8000/</code> and try:</p>
+        <pre>Where is the lab?
+What should I bring?
+How should I get ready for lab if I arrive at 14:55?
+Remind me to bring a charger
+yes
+show reminders</pre>
+      </div>
+    </section>
+
+    <section>
+      <h2>What I checked, and what comes next</h2>
+      <div class="two-col">
+        <div class="card">
+          <h3>Checked</h3>
+          <ul class="check">
+            <li>The page loads from the local server and answers a room, a checklist and a prepare question.</li>
+            <li>Replying <code>no</code> leaves <code>reminders.txt</code> unchanged; <code>yes</code> writes it and it survives a restart.</li>
+            <li>No API key, password or student data in the repository.</li>
+            <li>The page is readable on a narrow screen.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Next</h3>
+          <ul class="check todo">
+            <li>A test file for the router allow-list and the reminder flow.</li>
+            <li>Show the retrieved record in the UI, so the evidence is visible.</li>
+            <li>Several labs instead of one fixed record set.</li>
+            <li>Read the closing time from a real schedule file.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>© 2026 Tianrong Huang</span>
+    <span><a href="https://github.com/htr001/lab-study-agent">Source</a> · <a href="https://htr001.github.io/">Homepage</a></span>
+  </footer>
+</div>
+</body>
+</html>
